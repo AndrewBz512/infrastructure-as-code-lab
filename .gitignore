@@ -1,0 +1,29 @@
+Terraform
+*.tfstate
+.tfstate.
+.terraform/
+.terraform.lock.hcl
+terraform.tfvars.backup
+*.tfplan
+Ansible
+*.retry
+.vault_pass
+OS
+.DS_Store
+Thumbs.db
+IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+Logs
+*.log
+Temporary files
+.tmp/
+temp/
+Backup files
+*.backup
+*.bak
+Environment files
+.env
+.env.local

@@ -1,0 +1,95 @@
+---
+# Main Ansible Playbook for CI/CD Infrastructure Management
+
+- name: CI/CD Infrastructure Management
+  hosts: cicd_servers
+  become: yes
+  gather_facts: yes
+
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+
+  tasks:
+    # Check system health
+    - name: Check Docker service status
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+      register: docker_status
+      tags: [health, docker]
+
+    - name: Verify Docker is responding
+      command: docker version
+      register: docker_version
+      changed_when: false
+      failed_when: docker_version.rc != 0
+      tags: [health, docker]
+
+    - name: Check if docker-compose.yml exists
+      stat:
+        path: "{{ docker_compose_file }}"
+      register: compose_file
+      tags: [docker, status]
+
+    - name: Validate docker-compose configuration
+      command: docker compose config
+      args:
+        chdir: "{{ base_dir }}"
+      register: compose_validation
+      changed_when: false
+      when: compose_file.stat.exists
+      tags: [docker, validate]
+
+    - name: Get current container status (simple)
+      command: docker ps -a
+      register: container_status
+      changed_when: false
+      tags: [docker, status]
+
+    - name: Display container status
+      debug:
+        msg: "{{ container_status.stdout_lines }}"
+      tags: [docker, status]
+
+    - name: Check service accessibility
+      uri:
+        url: "{{ item.value.healthcheck_url }}"
+        method: GET
+        status_code: [200, 405, 403, 307]
+        timeout: 10
+      register: service_health
+      failed_when: false
+      loop: "{{ services | dict2items }}"
+      tags: [health, monitoring]
+
+    - name: Report service health status
+      debug:
+        msg: "{{ item.item.key }}: {{ 'UP' if item.status in [200, 405, 403, 307] else 'DOWN' }}"
+      loop: "{{ service_health.results }}"
+      when: service_health.results is defined
+      tags: [health, monitoring]
+
+    - name: Ensure required directories exist
+      file:
+        path: "{{ item }}"
+        state: directory
+        owner: ubuntuadmin
+        group: ubuntuadmin
+        mode: '0755'
+      loop:
+        - "{{ backup_dir }}"
+        - "{{ log_dir }}"
+      tags: [setup, directories]
+
+    - name: Final status summary
+      debug:
+        msg: |
+          =============================================================================
+          CI/CD Infrastructure Status
+          =============================================================================
+          Environment: {{ environment }}
+          Services: {{ services.keys() | list | join(', ') }}
+          Docker Status: {{ docker_status.status | default('unknown') }}
+          =============================================================================
+      tags: [always]
